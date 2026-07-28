@@ -25,7 +25,7 @@ GitHub 仓库只包含：
 ## 系统要求
 
 - Windows 10 或 Windows 11
-- Python 3.11 或 3.12
+- Python 3.11 或 3.12（没有时可由 `Environment_Setup.bat` 自动安装）
 - 可用网络连接
 - Chrome 或 Edge（Eurogirls 页面抓取需要）
 - NVIDIA 显卡为可选项；有 CUDA 时训练会自动使用 CUDA
@@ -53,9 +53,29 @@ cd Find-True-Love
 
 也可以在 GitHub 页面点击 `Code -> Download ZIP`，解压后直接使用。
 
-第一次双击任意 BAT 时，程序会检查 `.venv`。如果环境不存在，会自动创建环境并安装依赖。
+第一次使用建议先双击 `Environment_Setup.bat`。它会检查Python和项目环境：
 
-## 四个入口
+1. 检查Python 3.11或3.12。
+2. 没有Python时，通过Windows `winget` 安装Python 3.12。
+3. 创建项目专用的 `.venv`。
+4. 安装CUDA版PyTorch、MediaPipe、Playwright和其他依赖。
+5. 输出CUDA是否可用。
+
+其他四个BAT也会自动检查环境；如果尚未配置，会调用同一个安装流程。
+
+## 环境安装入口
+
+### `Environment_Setup.bat`
+
+新电脑第一次使用时双击这个文件。安装完成后终端会显示：
+
+```text
+Environment setup completed.
+```
+
+如果显示 `cuda_available=True`，训练会使用NVIDIA显卡；显示 `False` 时仍可使用CPU运行。
+
+## 四个功能入口
 
 ### 1. `Start_Ranking.bat`
 
@@ -193,6 +213,31 @@ E:\preference_learning_data\face_training_pool
 ```
 
 没有 `E:` 盘时，上述数据会改为保存在项目的 `data` 目录。
+
+## 公共基础模型说明
+
+仓库中包含的公共女性基础模型约为17MB：
+
+```text
+outputs\face_regressor_female\best.pt
+```
+
+这个文件不是图片库，也不包含任何人的个人偏好记录。它是基于SCUT-FBP5500公开女性评分数据训练得到的模型参数，为所有新使用者提供一个通用初始评分函数。
+
+因此：
+
+- 只运行 `Start_Ranking.bat`：不需要下载SCUT-FBP5500，安装好Python环境后即可使用公共基础模型排名。
+- 只运行 `Start_URL_Ranking.bat`：同样不需要下载SCUT-FBP5500，可以直接使用公共基础模型进行网站排名。
+- 运行 `Training_Based_On_Gallery.bat`：需要公开女性图片作为A/D选择素材，因此首次运行仍会下载并裁剪SCUT-FBP5500，但不需要重新训练公共基础模型。
+- 运行 `Training_Based_On_URLs.bat`：因为混合训练池包含30%公开女性图库，首次运行也需要下载和准备SCUT-FBP5500；公共基础模型本身无需重新下载或重新训练。
+
+个人A/D训练会从这个公共模型开始，生成独立的：
+
+```text
+outputs\face_regressor_personal\best.pt
+```
+
+个人模型只保存在使用者自己的电脑上，不会被Git上传。
 
 ## 当前处理结构
 
