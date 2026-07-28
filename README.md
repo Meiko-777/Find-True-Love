@@ -1,201 +1,242 @@
-# Preference Learning Project
+# Find True Love
 
-Face-only MVP for public-score pretraining and later personal pairwise fine-tuning.
+Find True Love 是一个面向 Windows 的本地人脸偏好学习与排名工具。它可以通过 A/D 二选一学习使用者的个人审美，并对本地图片或四个已适配网站中的人物脸部进行排名。
 
-## Scope
+项目当前只训练和比较脸部，不包含身材模型。
 
-Current pipeline:
+## 隐私说明
 
-1. Detect usable faces with one detector pass by default.
-2. Drop unusable faces: no face, severe side view, very blurry, likely mosaic/blocky.
-3. Align/crop the face once.
-4. Train a CUDA-capable facial score regressor on public scored face data.
+GitHub 仓库只包含：
 
-Body training is intentionally not included in this first pass.
+- 项目源代码
+- MediaPipe 公共人脸检测模型
+- 基于公开评分数据训练的女性基础模型
 
-## Data layout
+仓库不包含：
 
-Preferred data root:
+- 任何使用者的个人偏好模型
+- A/D 选择记录
+- 本地训练图片
+- 网站下载图片或裁脸缓存
+- 排名结果
+
+个人数据默认保存在本机，不会自动上传到 GitHub。
+
+## 系统要求
+
+- Windows 10 或 Windows 11
+- Python 3.11 或 3.12
+- 可用网络连接
+- Chrome 或 Edge（Eurogirls 页面抓取需要）
+- NVIDIA 显卡为可选项；有 CUDA 时训练会自动使用 CUDA
+
+如果电脑存在 `E:` 盘，大型数据默认保存在：
 
 ```text
 E:\preference_learning_data
 ```
 
-Fallback data root:
+没有 `E:` 盘时，数据保存在项目目录下的：
 
 ```text
-.\data
+data
 ```
 
-For SCUT-FBP5500, extract the dataset anywhere and run discovery against the extracted root.
+## 获取项目
 
-## Quick commands
-
-Create environment:
+可以使用 Git：
 
 ```powershell
-.\scripts\setup_env.ps1
+git clone https://github.com/Meiko-777/Find-True-Love.git
+cd Find-True-Love
 ```
 
-Discover and prepare face crops:
+也可以在 GitHub 页面点击 `Code -> Download ZIP`，解压后直接使用。
 
-```powershell
-.\.venv\Scripts\python.exe -m scripts.prepare_faces --source-root E:\preference_learning_data\SCUT-FBP5500 --output-root E:\preference_learning_data\prepared_faces
-```
+第一次双击任意 BAT 时，程序会检查 `.venv`。如果环境不存在，会自动创建环境并安装依赖。
 
-Female-only SCUT-FBP5500 preparation with relaxed but still face-gated filtering:
+## 四个入口
 
-```powershell
-.\.venv\Scripts\python.exe -m scripts.prepare_faces --source-root E:\preference_learning_data\SCUT-FBP5500\SCUT-FBP5500_v2 --output-root E:\preference_learning_data\prepared_faces_female --include-prefixes AF,CF --min-face-fraction 0.04 --min-blur-var 15 --max-blockiness 28
-```
+### 1. `Start_Ranking.bat`
 
-For later real-world images with tiny faces/full-body framing, add `--two-pass` if one-pass cropping is not stable enough.
+对电脑中的外部图片文件夹进行排名。
 
-Prepare your personal raw image folder for preference labeling:
+运行流程：
 
-```powershell
-.\.venv\Scripts\python.exe -m scripts.prepare_personal_faces --input-root E:\your_raw_images --output-root E:\preference_learning_data\personal_faces
-```
+1. 输入原始图片文件夹路径。
+2. 自动检测、过滤并裁剪人脸。
+3. 优先使用个人偏好模型；没有个人模型时使用仓库内的公共女性基础模型。
+4. 输入需要输出的 Top N。
+5. 自动生成带图片的 HTML 排名页面。
+6. 删除本次排名产生的临时裁脸目录，保留 Top N 结果。
 
-This writes:
+排名结果保存在：
 
 ```text
-E:\preference_learning_data\personal_faces\manifest.csv
-E:\preference_learning_data\personal_faces\crops\usable
-E:\preference_learning_data\personal_faces\crops\low_quality
-E:\preference_learning_data\personal_faces\crops\rejected
+outputs\rankings
 ```
 
-The personal preprocessor uses full-image multiscale detection by default:
+### 2. `Start_URL_Ranking.bat`
+
+抓取四个已配置网站的全部检测到的页面，并按当前模型输出排名：
+
+- Ladies.de
+- Rotelaterne.de
+- Eurogirlsescort.com
+- Erotik.markt.de
+
+程序会自动：
+
+- 跟随各网站分页直到最后一页
+- 排除带有 TS 标记的条目
+- 下载封面并检测人脸
+- 过滤无脸、严重模糊、明显马赛克和身体误检
+- 使用个人模型或公共女性基础模型排名
+- 输出姓名/标题、裁脸、原封面和来源链接
+- 删除非 Top 结果的临时下载缓存
+
+Eurogirls 可能会临时打开 Chrome 或 Edge 以加载页面。
+
+### 3. `Training_Based_On_Gallery.bat`
+
+基于公开女性图库进行 A/D 偏好学习。
+
+首次运行时程序会自动检查：
+
+1. SCUT-FBP5500 公开数据是否存在。
+2. 女性 AF/CF 裁脸图库是否存在。
+3. 公共女性基础模型是否存在。
+
+缺少的数据会自动下载和准备；已有数据不会重复下载。
+
+启动后有两个功能：
 
 ```text
-original size -> long_side 1280 -> long_side 1920
+1. 开始 A/D 偏好训练
+2. 添加自己的图片到训练图库
 ```
 
-Detection is mapped back to the original image before the final crop. Only `status=usable` rows are training-eligible by default.
-
-Train:
-
-```powershell
-.\.venv\Scripts\python.exe -m scripts.train_face_model --manifest E:\preference_learning_data\prepared_faces\manifest.csv --output-dir .\outputs\face_regressor --epochs 30 --batch-size 32
-```
-
-Check CUDA:
-
-```powershell
-.\.venv\Scripts\python.exe -m scripts.check_cuda
-```
-
-Download SCUT-FBP5500 from the official Google Drive link:
-
-```powershell
-.\.venv\Scripts\python.exe -m scripts.download_scut_fbp5500 --output-root E:\preference_learning_data\SCUT-FBP5500
-```
-
-## Personal preference workflow
-
-The public female face model is:
+A/D 窗口快捷键：
 
 ```text
-.\outputs\face_regressor_female\best.pt
+A = 选择左图
+D = 选择右图
+S = 跳过
+Q / Esc = 退出
 ```
 
-Double-click entrypoints:
+完成选择后，选择训练模型即可更新个人偏好模型。
 
-```text
-Start_URL_Ranking.bat
-Training_Based_On_Gallery.bat
-Start_Ranking.bat
-Training_Based_On_URLs.bat
-```
+### 4. `Training_Based_On_URLs.bat`
 
-`Training_Based_On_Gallery.bat` has two actions:
+基于四个网站的真实图片进行针对性 A/D 学习。
 
-```text
-1. Start A/D preference training
-2. Add images into training set
-```
+运行流程：
 
-The public female gallery is always included. On a new computer, the launcher checks
-for the dataset, prepared gallery, and base checkpoint. Missing assets are downloaded,
-prepared, or trained automatically; existing assets are reused:
+1. 重新访问四个网站，并检查所有检测到的页面。
+2. 已经处理过且 URL 未改变的图片直接复用。
+3. 新图片自动下载、检测、质量过滤和裁脸。
+4. 原始下载缓存删除，只保留 224×224 的合格人脸裁图。
+5. 使用全部网站合格裁图，加上随机抽取的 30% 公开女性图库。
+6. 打乱后打开 A/D 选择窗口。
+7. 使用累计选择结果更新同一个个人偏好模型。
 
-```text
-E:\preference_learning_data\prepared_faces_female_relaxed\manifest.csv
-```
-
-Added images are cropped/filtered into this training pool:
-
-```text
-E:\preference_learning_data\face_training_pool\manifest.csv
-E:\preference_learning_data\face_training_pool\crops
-```
-
-When adding images, source image files are deleted only after a crop has been saved into the training pool. Cropped images are not deleted.
-
-A/D selections are stored here by default:
-
-```text
-E:\preference_learning_data\preference_labels\face_comparisons.csv
-```
-
-The personal preference model is saved here:
-
-```text
-.\outputs\face_regressor_personal\best.pt
-```
-
-`Start_Ranking.bat` ranks external pictures and copies
-the Top N crops and source images into:
-
-```text
-.\outputs\rankings
-```
-
-## Multi-site URL ranking demo
-
-Double-click:
-
-```text
-Start_URL_Ranking.bat
-```
-
-This demo asks only for `Top N`, then scrapes the configured demo URLs from:
-
-```text
-Ladies.de
-Rotelaterne.de
-Eurogirlsescort.com
-Erotik.markt.de
-```
-
-It keeps listing names/titles, cover images, source links when available, runs face detection/quality filtering, ranks with the current personal model, and writes:
-
-```text
-.\outputs\rankings\multi_url_top_*\index.html
-.\outputs\rankings\multi_url_top_*\ranking.csv
-.\outputs\rankings\multi_url_top_*\summary.txt
-```
-
-Eurogirls uses local Chrome/Edge through Playwright because the page is behind Cloudflare. A browser window may open briefly during scraping.
-
-## Website-domain A/D learning
-
-Double-click:
-
-```text
-Training_Based_On_URLs.bat
-```
-
-This launcher visits every detected page of all four configured sites, excludes
-TS-tagged listings, downloads new cover images, and permanently retains every usable
-face crop in:
+网站训练裁图默认保存在：
 
 ```text
 E:\preference_learning_data\website_face_training_pool
 ```
 
-It then builds a shuffled A/D gallery containing all retained website face crops plus
-a random 30% sample of the public female gallery. Its choices are appended to the
-same cumulative comparison file and update the same personal model used by both
-ranking launchers.
+这些小型裁图会保留，因为以后重新训练个人模型时仍需读取历史 A/D 选择。
+
+## 推荐使用顺序
+
+第一次使用建议：
+
+1. 双击 `Training_Based_On_Gallery.bat`，完成约 200 至 300 组基础选择。
+2. 双击 `Training_Based_On_URLs.bat`，分批完成约 300 至 500 组网站场景选择。
+3. 双击 `Start_URL_Ranking.bat` 检查四站 Top 结果。
+4. 使用 `Start_Ranking.bat` 对其他本地图片进行排名。
+
+建议每轮完成 100 至 150 组选择后重新排名观察效果，避免长时间连续选择造成标签不一致。
+
+## 模型与数据位置
+
+公共女性基础模型：
+
+```text
+outputs\face_regressor_female\best.pt
+```
+
+个人偏好模型：
+
+```text
+outputs\face_regressor_personal\best.pt
+```
+
+A/D 选择记录：
+
+```text
+E:\preference_learning_data\preference_labels\face_comparisons.csv
+```
+
+公开女性裁脸图库：
+
+```text
+E:\preference_learning_data\prepared_faces_female_relaxed
+```
+
+自行添加的训练图片：
+
+```text
+E:\preference_learning_data\face_training_pool
+```
+
+没有 `E:` 盘时，上述数据会改为保存在项目的 `data` 目录。
+
+## 当前处理结构
+
+```text
+原始图片
+  -> 多尺度人脸检测
+  -> 人脸裁剪
+  -> 清晰度/马赛克/误检过滤
+  -> 公共模型或个人偏好模型
+  -> A/D 学习或 Top N 排名
+```
+
+人脸检测和偏好模型是两个独立部分：MediaPipe 负责找脸和裁脸，偏好模型只负责给通过过滤的人脸评分。
+
+## 常见问题
+
+### 第一次运行很慢
+
+首次运行可能需要安装 PyTorch、MediaPipe、Playwright 等依赖。公开图库训练入口还可能下载并处理 SCUT-FBP5500。以后运行会复用已有环境和数据。
+
+### 没有 NVIDIA 显卡
+
+程序可以使用 CPU，但训练速度会明显慢于 CUDA。
+
+### 网站突然无法抓取
+
+网站结构或访问保护可能发生变化。查看终端中的站点名称和报错页面；程序在四站抓取不完整时不会把部分结果伪装成完整结果。
+
+### 排名不符合个人偏好
+
+继续使用 `Training_Based_On_URLs.bat` 完成网站场景训练。通常累计 300 至 500 组针对性选择后会出现明显变化。
+
+## 开发者命令
+
+检查 CUDA：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.check_cuda
+```
+
+手动创建环境：
+
+```powershell
+.\scripts\setup_env.ps1
+```
+
+本项目的个人数据、模型输出和训练图片均已通过 `.gitignore` 排除。只有公共女性基础模型被明确纳入版本控制。

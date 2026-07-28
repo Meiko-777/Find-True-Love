@@ -5,10 +5,7 @@ Set-Location $ProjectRoot
 
 $PythonCommand = $null
 $PythonArgs = @()
-$BundledPython = "C:\Users\27969\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
-if (Test-Path -LiteralPath $BundledPython) {
-  $PythonCommand = $BundledPython
-} elseif ($null -ne (Get-Command py.exe -ErrorAction SilentlyContinue)) {
+if ($null -ne (Get-Command py.exe -ErrorAction SilentlyContinue)) {
   $PythonCommand = "py.exe"
   $PythonArgs = @("-3")
 } elseif ($null -ne (Get-Command python.exe -ErrorAction SilentlyContinue)) {
